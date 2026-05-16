@@ -226,9 +226,8 @@ export default function VerificationCeremonyPage() {
                 <div
                   className="absolute inset-0 pointer-events-none"
                   style={{
-                    WebkitUserDrag: 'none',
                     userSelect: 'none',
-                  }}
+                  } as React.CSSProperties}
                 />
               </div>
             </div>
