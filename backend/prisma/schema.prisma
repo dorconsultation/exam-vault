@@ -1,0 +1,350 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  AUTHORITY
+  AUDITOR
+  OPERATOR
+  INVIGILATOR
+}
+
+enum ExamStatus {
+  CREATED
+  UPLOADED
+  PENDING_APPROVAL
+  APPROVED
+  RELEASED
+  FROZEN
+  CANCELLED
+}
+
+enum AuditAction {
+  USER_LOGIN
+  USER_LOGOUT
+  EXAM_CREATED
+  PAPER_UPLOADED
+  APPROVAL_REQUESTED
+  APPROVAL_GRANTED
+  EXAM_RELEASED
+  EXAM_FROZEN
+  EXAM_UNFROZEN
+  EXAM_CANCELLED
+  KEY_SHARE_DISTRIBUTED
+  PAPER_ACCESSED
+  ANOMALY_DETECTED
+  SYSTEM_ERROR
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String
+  name          String
+  role          UserRole  @default(OPERATOR)
+  walletAddress String?   @unique
+  isActive      Boolean   @default(true)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  auditLogs     AuditLog[]
+  approvals     Approval[]
+
+  @@index([email])
+  @@index([walletAddress])
+}
+
+model Exam {
+  id                  String      @id @default(uuid())
+  examId              String      @unique
+  name                String
+  description         String?
+  status              ExamStatus  @default(CREATED)
+  ipfsHash            String?
+  paperHash           String?
+  metadataHash        String?
+  unlockTime          DateTime
+  requiredApprovals   Int         @default(3)
+  approvedCount       Int         @default(0)
+  isFrozen            Boolean     @default(false)
+  freezeReason        String?
+  createdBy           String
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  releasedAt          DateTime?
+
+  auditLogs           AuditLog[]
+  approvals           Approval[]
+  keyShares           KeyShare[]
+  printLogs           PrintLog[]
+  anomalyAlerts       AnomalyAlert[]
+
+  @@index([examId])
+  @@index([status])
+  @@index([unlockTime])
+}
+
+model KeyShare {
+  id          String   @id @default(uuid())
+  examId      String
+  userId      String
+  shareIndex  Int
+  shareData   String   // Encrypted share
+  isUsed      Boolean  @default(false)
+  usedAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  exam        Exam     @relation(fields: [examId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([examId, userId])
+  @@index([examId])
+  @@index([userId])
+}
+
+model Approval {
+  id          String   @id @default(uuid())
+  examId      String
+  userId      String
+  signature   String?
+  approvedAt  DateTime @default(now())
+
+  exam        Exam     @relation(fields: [examId], references: [id])
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([examId, userId])
+  @@index([examId])
+  @@index([userId])
+}
+
+model AuditLog {
+  id          String      @id @default(uuid())
+  userId      String?
+  examId      String?
+  action      AuditAction
+  details     String?
+  ipAddress   String?
+  userAgent   String?
+  timestamp   DateTime    @default(now())
+
+  user        User?       @relation(fields: [userId], references: [id])
+  exam        Exam?       @relation(fields: [examId], references: [id])
+
+  @@index([userId])
+  @@index([examId])
+  @@index([action])
+  @@index([timestamp])
+}
+
+model AnomalyAlert {
+  id          String   @id @default(uuid())
+  examId      String
+  alertType   String
+  severity    String   // LOW, MEDIUM, HIGH, CRITICAL
+  description String
+  details     Json?
+  isResolved  Boolean  @default(false)
+  resolvedAt  DateTime?
+  createdAt   DateTime @default(now())
+
+  exam        Exam     @relation(fields: [examId], references: [id])
+
+  @@index([examId])
+  @@index([severity])
+  @@index([isResolved])
+  @@index([createdAt])
+}
+
+model PrintLog {
+  id              String   @id @default(uuid())
+  examId          String
+  centerId        String
+  centerName      String
+  printHash       String   @unique
+  qrCodeData      String
+  deviceFingerprint String
+  printedAt       DateTime @default(now())
+  printedBy       String?
+
+  exam            Exam     @relation(fields: [examId], references: [id])
+
+  @@index([examId])
+  @@index([centerId])
+  @@index([printHash])
+}
+
+enum PrintJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model PrintCenter {
+  id              String   @id @default(uuid())
+  centerId        String   @unique
+  name            String
+  location        String
+  isActive        Boolean  @default(true)
+  tpmPublicKey    String?  // TPM attestation public key
+  lastSeenAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  agents          SpaAgent[]
+  jobs            PrintJob[]
+
+  @@index([centerId])
+  @@index([isActive])
+}
+
+model SpaAgent {
+  id              String   @id @default(uuid())
+  centerId        String
+  agentId         String   @unique
+  name            String
+  isActive        Boolean  @default(true)
+  tpmPublicKey    String?
+  lastSeenAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  center          PrintCenter @relation(fields: [centerId], references: [id])
+
+  @@index([agentId])
+  @@index([centerId])
+  @@index([isActive])
+}
+
+model PrintJob {
+  id              String        @id @default(uuid())
+  examId          String
+  centerId        String
+  studentId       String?
+  ipfsHash        String
+  paperHash       String
+  status          PrintJobStatus @default(PENDING)
+  isReplacement   Boolean       @default(false)
+  isEmergency     Boolean       @default(false)
+  originalJobId   String?
+  requestedBy     String?
+  errorMessage    String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  center          PrintCenter   @relation(fields: [centerId], references: [id])
+  spoiledPrints   SpoiledPrint[]
+
+  @@index([examId])
+  @@index([centerId])
+  @@index([status])
+  @@index([studentId])
+  @@index([createdAt])
+}
+
+model SystemConfig {
+  id              String   @id @default(uuid())
+  key             String   @unique
+  value           String
+  description     String?
+  updatedAt       DateTime @updatedAt
+
+  @@index([key])
+}
+
+enum SpoiledPrintStatus {
+  PENDING_REPRINT
+  REPRINT_QUEUED
+  REPRINT_COMPLETED
+  REPRINT_FAILED
+}
+
+model SpoiledPrint {
+  id                  String            @id @default(uuid())
+  examId              String
+  centerId            String
+  studentId           String
+  originalPrintHash   String
+  originalJobId       String
+  replacementJobId    String?
+  reason              String
+  reportedBy          String
+  status              SpoiledPrintStatus @default(PENDING_REPRINT)
+  reportedAt          DateTime          @default(now())
+  resolvedAt          DateTime?
+
+  @@index([examId])
+  @@index([centerId])
+  @@index([studentId])
+  @@index([status])
+}
+
+model PreCacheRecord {
+  id                  String   @id @default(uuid())
+  examId              String
+  centerId            String
+  agentId             String
+  ipfsHash            String
+  cachedAt            DateTime @default(now())
+
+  @@unique([examId, centerId, agentId])
+  @@index([examId])
+  @@index([centerId])
+}
+
+enum HardwareCertStatus {
+  TESTING
+  PASSED
+  FAILED
+  EXPIRED
+}
+
+model HardwareCertification {
+  id                  String            @id @default(uuid())
+  centerId            String
+  agentId             String
+  printerDevice       String
+  status              HardwareCertStatus @default(TESTING)
+  testPattern         String?
+  telemetryData       String?
+  attemptedAt         DateTime          @default(now())
+  completedAt         DateTime?
+  certifiedBy         String?
+
+  @@index([centerId])
+  @@index([status])
+  @@index([attemptedAt])
+}
+
+enum CeremonyStatus {
+  IN_PROGRESS
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+model VerificationCeremony {
+  id                  String          @id @default(uuid())
+  examId              String
+  auditorId           String
+  shareIndex          Int
+  token               String          @unique
+  status              CeremonyStatus  @default(IN_PROGRESS)
+  notes               String?
+  startedAt           DateTime        @default(now())
+  expiresAt           DateTime
+  completedAt         DateTime?
+
+  @@index([examId])
+  @@index([status])
+  @@index([token])
+}

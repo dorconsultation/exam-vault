@@ -1,0 +1,23 @@
+{
+  "name": "@dor/exam-vault-blockchain",
+  "version": "1.0.0",
+  "description": "DOR Exam Vault - Smart Contracts",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "deploy:amoy": "hardhat run scripts/deploy.ts --network polygonAmoy",
+    "deploy:local": "hardhat run scripts/deploy.ts --network localhost",
+    "node": "hardhat node",
+    "coverage": "hardhat coverage"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox": "^4.0.0",
+    "@openzeppelin/contracts": "^5.0.2",
+    "@nomicfoundation/hardhat-ethers": "^3.0.5",
+    "ethers": "^6.12.0",
+    "hardhat": "^2.22.3",
+    "typescript": "^5.4.5",
+    "ts-node": "^10.9.2",
+    "dotenv": "^16.4.5"
+  }
+}

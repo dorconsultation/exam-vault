@@ -1,0 +1,6 @@
+{
+  "name": "@dor/exam-vault-ml",
+  "version": "1.0.0",
+  "description": "DOR Exam Vault - ML Anomaly Detection Engine",
+  "main": "api.py"
+}
